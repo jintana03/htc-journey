@@ -9,8 +9,8 @@ async function verify(relativePath) {
   const context = vm.createContext({
     Intl, Date, setTimeout,
     URL: { revokeObjectURL: value => revoked.push(value) },
-    document: { querySelector(selector) {
-      if (!elements.has(selector)) elements.set(selector, {value:'', addEventListener(){}});
+    document: { querySelectorAll(){return [];}, addEventListener(){}, querySelector(selector) {
+      if (!elements.has(selector)) elements.set(selector, {value:'', addEventListener(){}, querySelectorAll(){return [];}});
       return elements.get(selector);
     } }
   });

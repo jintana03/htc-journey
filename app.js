@@ -57,19 +57,13 @@ async function docToHtml(file){
   if(/<div[^>]+class=["']mb-5["']/.test(text)) return text;
   return text.split(/\r?\n\s*\r?\n/).filter(Boolean).map(p=>`<p>${esc(p).replace(/\r?\n/g,'<br>')}</p>`).join('');
 }
-function imageStamp(base,index=0){
-  const parts=String(base||'').match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/);
-  if(!parts)return base;
-  const date=new Date(Date.UTC(Number(parts[1]),Number(parts[2])-1,Number(parts[3]),Number(parts[4]),Number(parts[5]),Number(parts[6])+index));
-  return `${date.getUTCFullYear()}${String(date.getUTCMonth()+1).padStart(2,'0')}${String(date.getUTCDate()).padStart(2,'0')}-${String(date.getUTCHours()).padStart(2,'0')}${String(date.getUTCMinutes()).padStart(2,'0')}${String(date.getUTCSeconds()).padStart(2,'0')}`;
-}
-function imageName(index,base=state.stamp,elapsedSeconds=0){ return `${imageStamp(base,elapsedSeconds)}-${index}.webp`; }
+function imageName(index,base=state.stamp){ return `${base}-${index}.webp`; }
 function loadImage(file){ return new Promise((resolve,reject)=>{ const img=new Image(); img.onload=()=>resolve(img); img.onerror=reject; img.src=URL.createObjectURL(file); }); }
 async function convertImage(file,index,options={}){
   const img = await loadImage(file); const cover=options.cover===true; const first = index === 0 && !cover; const targetW = cover ? 1200 : (first ? 1400 : 1000); const targetH = cover ? 625 : (first ? 700 : Math.max(1,Math.round((img.naturalHeight / img.naturalWidth) * targetW)));
   const canvas=document.createElement('canvas'); canvas.width=targetW; canvas.height=targetH; const ctx=canvas.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,targetW,targetH);
   if(first||cover){ const scale=Math.max(targetW/img.naturalWidth,targetH/img.naturalHeight); const w=img.naturalWidth*scale,h=img.naturalHeight*scale; ctx.drawImage(img,(targetW-w)/2,(targetH-h)/2,w,h); } else ctx.drawImage(img,0,0,targetW,targetH);
-  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.9)); URL.revokeObjectURL(img.src); const stamp=options.stamp||state.stamp; const elapsedSeconds=options.startedAt?Math.floor((Date.now()-options.startedAt)/1000):0; return {name:cover?`${stamp}-cover.webp`:imageName(index,stamp,elapsedSeconds),blob,width:targetW,height:targetH,source:file.name,previewUrl:URL.createObjectURL(blob)};
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.9)); URL.revokeObjectURL(img.src); const stamp=options.stamp||state.stamp; return {name:cover?`${stamp}-cover.webp`:imageName(index,stamp),blob,width:targetW,height:targetH,source:file.name,previewUrl:URL.createObjectURL(blob)};
 }
 function saveBlob(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
 function readEntryFiles(items){
@@ -333,7 +327,7 @@ async function process(files){
   const list=Array.from(files);
   state.files=list;
   let title='';
-  const stamp=localStamp();
+  const stamp=localStamp(); // Capture Bangkok time once for all filenames and storage paths in this batch.
   const content=chooseContent(list);
   if(!content)throw new Error('ไม่พบไฟล์ DOCX, HTML หรือ TXT ในโฟลเดอร์');
   const outputImages=[];
@@ -352,9 +346,8 @@ async function process(files){
   const expectedImages=canonicalTemplate?htcTemplateImageCount(canonicalTemplate):positioned?sections.reduce((total,section)=>total+section.imageIndices.length,0):sourceImages.length;
   if(positioned&&sourceImages.length!==expectedImages){htcReportImageMismatch(sourceImages,expectedImages);throw new Error(`Word มีตำแหน่งรูป ${expectedImages} ภาพ แต่พบไฟล์รูป ${sourceImages.length} ภาพ ดูรายชื่อไฟล์ที่ระบบรับเข้าในรายการด้านบน`);}
   const images=sourceImages.slice(0,expectedImages);
-  const imageClockStarted=Date.now();
   for(let i=0;i<images.length;i++){
-    outputImages.push(await convertImage(images[i],i,{stamp,startedAt:imageClockStarted}));
+    outputImages.push(await convertImage(images[i],i,{stamp}));
     if(revision!==processingRevision){discard();return;}
   }
   state.outputImages.forEach(image=>URL.revokeObjectURL(image.previewUrl));
