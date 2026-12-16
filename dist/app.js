@@ -295,26 +295,14 @@ function htcBuildMarkup(sections,images){
 // HTC Journey Master Template: keep the supplied wrapper/classes exactly.
 function htcMedia(images){
   if(!images.length)return '';
-  const equalFour=images.length===4;
+  // Use the canonical template columns; image aspect ratios never change the layout.
+  const rowSize=images.length===4?2:3;
+  const column=images.length===1?8:(images.length===2||images.length===4?5:4);
   const rows=[];
-  for(let index=0;index<images.length;){
-    if(equalFour){rows.push(images.slice(index,index+2));index+=2;continue;}
-    const row=images.slice(index,index+Math.min(3,images.length-index));
-    const ratios=row.map(image=>image.width/Math.max(1,image.height));
-    const spread=ratios.length>1?Math.max(...ratios)/Math.max(.01,Math.min(...ratios)):1;
-    if(row.length===3&&spread>1.8){rows.push(row.slice(0,2));index+=2;}else{rows.push(row);index+=row.length;}
+  for(let index=0;index<images.length;index+=rowSize){
+    rows.push(images.slice(index,index+rowSize));
   }
-  const columnWidths=row=>{
-    if(equalFour)return [5,5];
-    if(row.length===1)return [8];
-    const ratios=row.map(image=>image.width/Math.max(1,image.height));
-    const spread=Math.max(...ratios)/Math.max(.01,Math.min(...ratios));
-    if(row.length===2&&spread<=1.08)return [5,5];
-    const maxRatio=Math.max(...ratios);
-    const maxColumn=row.length===2?6:4;
-    return ratios.map(ratio=>Math.max(1,Math.round(maxColumn*ratio/maxRatio)));
-  };
-  return rows.map((row,rowIndex)=>`\t<div class="row justify-content-center no-gutters${rowIndex===rows.length-1?' mb-4':''}">\n${row.map((image,index)=>`\t\t<div class="col-md-${columnWidths(row)[index]}">\n\t\t\t${htcFigure(image)}\n\t\t</div>`).join('\n')}\n\t</div>`).join('\n');
+  return rows.map((row,rowIndex)=>`\t<div class="row justify-content-center no-gutters${rowIndex===rows.length-1?' mb-4':''}">\n${row.map(image=>`\t\t<div class="col-md-${column}">\n\t\t\t${htcFigure(image)}\n\t\t</div>`).join('\n')}\n\t</div>`).join('\n');
 }
 function htcLaterBlock(section,images){
   const media=htcMedia(images);
