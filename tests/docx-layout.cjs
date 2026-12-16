@@ -32,7 +32,7 @@ async function main(){
   const blocks=[...doc.body.children];
   assert.equal(blocks.length,11);
   const order=blocks.map(block=>[...block.querySelectorAll('img')].map(img=>Number(img.getAttribute('src').match(/-(\d+)\.webp$/)[1])));
-  assert.deepEqual(order,[[0],[1],[2,3],[4],[5,6],[7],[8],[9],[10,11,12,13],[14],[15,16]]);
+  assert.deepEqual(order,[[0],[1],[2,3],[4],[5,6],[7],[8],[9],[10,12,13,11],[14],[15,16]]);
   assert.equal(doc.querySelectorAll('img').length,17);
   assert.equal(doc.querySelectorAll('h5.mb-3').length,1);
   assert.equal(doc.querySelectorAll('h6').length,7);
@@ -43,7 +43,7 @@ async function main(){
   assert.deepEqual([...blocks[4].children].map(el=>el.tagName),['DIV','P','P','P']);
   assert.equal(blocks[1].querySelector('figure').className,'text-center mb-md-0');
   assert.equal(blocks[1].querySelector('.row > .col-md-8').className,'col-md-8');
-  assert.deepEqual([...blocks[8].querySelectorAll('.row')].map(row=>[...row.children].map(el=>el.className)),[['col-md-5','col-md-5'],['col-md-5','col-md-5']]);
+  assert.deepEqual([...blocks[8].querySelectorAll('.row')].map(row=>[...row.children].map(el=>el.className)),[['col-md-3','col-md-3','col-md-3'],['col-md-9']]);
   assert.deepEqual([...blocks[10].querySelector('.row').children].map(el=>el.className),['col-md-5','col-md-5']);
   for(const block of blocks){assert.equal(block.className,'mb-5');assert.equal(block.querySelector('p:last-of-type').className,'mb-0');}
   assert.equal(doc.querySelector('p img'),null);
@@ -69,7 +69,7 @@ async function main(){
   assert.equal(w.document.querySelector('#codeCard').hidden,true);
   assert.equal(w.document.querySelector('#downloadZip').disabled,true);
   console.log('Input selection: duplicate 34 entries -> 17 files; genuinely distinct 34 files remain visible for diagnosis.');
-  console.log('Real DOCX: 17 images, 11 blocks; centered single image and four images in a 2+2 layout; order, paragraphs, headings and mb-0 passed.');
+  console.log('Real DOCX: 17 images, 11 blocks; standalone image and 3-portrait/1-landscape layout inferred from source dimensions; order, paragraphs, headings and mb-0 passed.');
   console.log('Block image order: '+JSON.stringify(order));
   dom.window.close();
 }

@@ -57,13 +57,19 @@ async function docToHtml(file){
   if(/<div[^>]+class=["']mb-5["']/.test(text)) return text;
   return text.split(/\r?\n\s*\r?\n/).filter(Boolean).map(p=>`<p>${esc(p).replace(/\r?\n/g,'<br>')}</p>`).join('');
 }
-function imageName(index,base=state.stamp){ return `${base}-${index}.webp`; }
+function imageStamp(base,index=0){
+  const parts=String(base||'').match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/);
+  if(!parts)return base;
+  const date=new Date(Date.UTC(Number(parts[1]),Number(parts[2])-1,Number(parts[3]),Number(parts[4]),Number(parts[5]),Number(parts[6])+index));
+  return `${date.getUTCFullYear()}${String(date.getUTCMonth()+1).padStart(2,'0')}${String(date.getUTCDate()).padStart(2,'0')}-${String(date.getUTCHours()).padStart(2,'0')}${String(date.getUTCMinutes()).padStart(2,'0')}${String(date.getUTCSeconds()).padStart(2,'0')}`;
+}
+function imageName(index,base=state.stamp,elapsedSeconds=0){ return `${imageStamp(base,elapsedSeconds)}-${index}.webp`; }
 function loadImage(file){ return new Promise((resolve,reject)=>{ const img=new Image(); img.onload=()=>resolve(img); img.onerror=reject; img.src=URL.createObjectURL(file); }); }
 async function convertImage(file,index,options={}){
   const img = await loadImage(file); const cover=options.cover===true; const first = index === 0 && !cover; const targetW = cover ? 1200 : (first ? 1400 : 1000); const targetH = cover ? 625 : (first ? 700 : Math.max(1,Math.round((img.naturalHeight / img.naturalWidth) * targetW)));
   const canvas=document.createElement('canvas'); canvas.width=targetW; canvas.height=targetH; const ctx=canvas.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,targetW,targetH);
   if(first||cover){ const scale=Math.max(targetW/img.naturalWidth,targetH/img.naturalHeight); const w=img.naturalWidth*scale,h=img.naturalHeight*scale; ctx.drawImage(img,(targetW-w)/2,(targetH-h)/2,w,h); } else ctx.drawImage(img,0,0,targetW,targetH);
-  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.9)); URL.revokeObjectURL(img.src); const stamp=options.stamp||state.stamp; return {name:cover?`${stamp}-cover.webp`:imageName(index,stamp),blob,width:targetW,height:targetH,source:file.name,previewUrl:URL.createObjectURL(blob)};
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.9)); URL.revokeObjectURL(img.src); const stamp=options.stamp||state.stamp; const elapsedSeconds=options.startedAt?Math.floor((Date.now()-options.startedAt)/1000):0; return {name:cover?`${stamp}-cover.webp`:imageName(index,stamp,elapsedSeconds),blob,width:targetW,height:targetH,source:file.name,previewUrl:URL.createObjectURL(blob)};
 }
 function saveBlob(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
 function readEntryFiles(items){
@@ -295,14 +301,26 @@ function htcBuildMarkup(sections,images){
 // HTC Journey Master Template: keep the supplied wrapper/classes exactly.
 function htcMedia(images){
   if(!images.length)return '';
-  // Use the canonical template columns; image aspect ratios never change the layout.
-  const rowSize=images.length===4?2:3;
-  const column=images.length===1?8:(images.length===2||images.length===4?5:4);
+  const equalFour=images.length===4;
   const rows=[];
-  for(let index=0;index<images.length;index+=rowSize){
-    rows.push(images.slice(index,index+rowSize));
+  for(let index=0;index<images.length;){
+    if(equalFour){rows.push(images.slice(index,index+2));index+=2;continue;}
+    const row=images.slice(index,index+Math.min(3,images.length-index));
+    const ratios=row.map(image=>image.width/Math.max(1,image.height));
+    const spread=ratios.length>1?Math.max(...ratios)/Math.max(.01,Math.min(...ratios)):1;
+    if(row.length===3&&spread>1.8){rows.push(row.slice(0,2));index+=2;}else{rows.push(row);index+=row.length;}
   }
-  return rows.map((row,rowIndex)=>`\t<div class="row justify-content-center no-gutters${rowIndex===rows.length-1?' mb-4':''}">\n${row.map(image=>`\t\t<div class="col-md-${column}">\n\t\t\t${htcFigure(image)}\n\t\t</div>`).join('\n')}\n\t</div>`).join('\n');
+  const columnWidths=row=>{
+    if(equalFour)return [5,5];
+    if(row.length===1)return [8];
+    const ratios=row.map(image=>image.width/Math.max(1,image.height));
+    const spread=Math.max(...ratios)/Math.max(.01,Math.min(...ratios));
+    if(row.length===2&&spread<=1.08)return [5,5];
+    const maxRatio=Math.max(...ratios);
+    const maxColumn=row.length===2?6:4;
+    return ratios.map(ratio=>Math.max(1,Math.round(maxColumn*ratio/maxRatio)));
+  };
+  return rows.map((row,rowIndex)=>`\t<div class="row justify-content-center no-gutters${rowIndex===rows.length-1?' mb-4':''}">\n${row.map((image,index)=>`\t\t<div class="col-md-${columnWidths(row)[index]}">\n\t\t\t${htcFigure(image)}\n\t\t</div>`).join('\n')}\n\t</div>`).join('\n');
 }
 function htcLaterBlock(section,images){
   const media=htcMedia(images);
@@ -315,7 +333,7 @@ async function process(files){
   const list=Array.from(files);
   state.files=list;
   let title='';
-  const stamp=localStamp(); // Capture Bangkok time once for all filenames and storage paths in this batch.
+  const stamp=localStamp();
   const content=chooseContent(list);
   if(!content)throw new Error('ไม่พบไฟล์ DOCX, HTML หรือ TXT ในโฟลเดอร์');
   const outputImages=[];
@@ -334,8 +352,9 @@ async function process(files){
   const expectedImages=canonicalTemplate?htcTemplateImageCount(canonicalTemplate):positioned?sections.reduce((total,section)=>total+section.imageIndices.length,0):sourceImages.length;
   if(positioned&&sourceImages.length!==expectedImages){htcReportImageMismatch(sourceImages,expectedImages);throw new Error(`Word มีตำแหน่งรูป ${expectedImages} ภาพ แต่พบไฟล์รูป ${sourceImages.length} ภาพ ดูรายชื่อไฟล์ที่ระบบรับเข้าในรายการด้านบน`);}
   const images=sourceImages.slice(0,expectedImages);
+  const imageClockStarted=Date.now();
   for(let i=0;i<images.length;i++){
-    outputImages.push(await convertImage(images[i],i,{stamp}));
+    outputImages.push(await convertImage(images[i],i,{stamp,startedAt:imageClockStarted}));
     if(revision!==processingRevision){discard();return;}
   }
   state.outputImages.forEach(image=>URL.revokeObjectURL(image.previewUrl));
